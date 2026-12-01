@@ -20,3 +20,6 @@
 ## Phase 1 complete
 - Rules locked in docs/ANALYTICAL_RULES.md, demo slice created (13,842 rows, 1-14 Feb 2010).
 - C3 stock code left unclassified on purpose (Price 0 -> needs review).
+
+## Phase 2 complete (pending verification of needs_review rows)
+- Ingestion, column detection, row classification, quality findings, 21 tests.

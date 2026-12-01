@@ -35,3 +35,8 @@ None yet.
 - Net sales = Gross - Refunds - Discounts. Refunds counted in cancellation week.
 - Demo slice: 2010-02-01 to 2010-02-14 (data/sample_sales.csv), real public data, labeled as such.
 - Remaining odd stock codes (rank 31-63) still to be reviewed.
+
+## Phase 2 status
+- src/ingest.py and src/quality.py implemented. 21 tests pass.
+- Demo slice verified: 13,842 rows classified, 180 duplicates, 2,833 missing customers (20.5%), 338 missing descriptions.
+- Open: 14-row gap between C-invoice rows (232) and cancellation rows (218); 44 needs_review rows being inspected.
