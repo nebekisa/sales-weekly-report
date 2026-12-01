@@ -18,3 +18,13 @@ Phase 0 done: venv, folders, requirements.txt, git initialized (Python 3.13.1, p
 
 ## Known issues
 None yet.
+
+## Phase 1 findings (UCI Online Retail II, 1,067,371 rows, 2 sheets)
+- Columns: Invoice, StockCode, Description, Quantity, InvoiceDate, Price, Customer ID, Country. No category/discount/cost columns -> no profit, no category filter.
+- 243,007 missing Customer ID (keep rows). 34,335 exact duplicates; 23,023 fall in Dec 2010 (suspected sheet overlap, being verified).
+- 3,457 non-C rows with Quantity<=0: all Price 0 (stock adjustments, zero revenue).
+- Giant order+cancellation pairs: 581483/C581484 (80,995 units), 541431/C541433 (74,215 units). Flag, never delete.
+- 5 negative-price rows are "Adjust bad debt" (StockCode B, invoice prefix A).
+- 1,232 of 5,305 stock codes have more than one description. Product identity = StockCode.
+- Draft product regex ^\d{5}[A-Za-z]*$ may misclassify real products (DCGS..., gift_...). Verify before use.
+- Full data stays in data/private (gitignored). Demo = small contiguous-week slice, not yet chosen.
