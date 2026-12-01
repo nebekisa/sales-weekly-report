@@ -28,3 +28,10 @@ None yet.
 - 1,232 of 5,305 stock codes have more than one description. Product identity = StockCode.
 - Draft product regex ^\d{5}[A-Za-z]*$ may misclassify real products (DCGS..., gift_...). Verify before use.
 - Full data stays in data/private (gitignored). Demo = small contiguous-week slice, not yet chosen.
+
+## Phase 1 decisions (locked, see docs/ANALYTICAL_RULES.md)
+- Duplicate overlap confirmed: 22,844 duplicates in 1-9 Dec 2010 (sheet overlap). Duplicates flagged, never auto-removed.
+- Product rule = explicit non-product code list (not a regex). DCGS* and gift_* are products.
+- Net sales = Gross - Refunds - Discounts. Refunds counted in cancellation week.
+- Demo slice: 2010-02-01 to 2010-02-14 (data/sample_sales.csv), real public data, labeled as such.
+- Remaining odd stock codes (rank 31-63) still to be reviewed.
