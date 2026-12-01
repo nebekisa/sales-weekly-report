@@ -9,7 +9,7 @@ Source dataset for demo: UCI Online Retail II (real public data, not client data
    - Discount: D
    - Fee: AMAZONFEE, BANK CHARGES, CRUK
    - Manual/adjustment: M, B, ADJUST, ADJUST2, S
-   - Test: TEST001
+   - Test: any code starting with TEST (TEST001, TEST002)
 3. Cancellation: Invoice starts with C.
 4. Stock adjustment: not a cancellation, Quantity <= 0.
 5. Sale: Quantity > 0 and Price > 0.
@@ -47,3 +47,4 @@ Gift vouchers (gift_*) and DCGS* codes are products.
 - country: Country, Region, Ship Country
 - optional: Category, Discount, Refund, Total/Amount (if supplied, validate against Quantity x Price, never trust blindly)
 Ambiguous or missing required columns: ask the user to confirm the mapping in the UI.
+

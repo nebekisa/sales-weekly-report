@@ -16,3 +16,7 @@
 - Phase 7: testing and performance
 - Phase 8: GitHub docs + portfolio text
 - Phase 9: final client-style review
+
+## Phase 1 complete
+- Rules locked in docs/ANALYTICAL_RULES.md, demo slice created (13,842 rows, 1-14 Feb 2010).
+- C3 stock code left unclassified on purpose (Price 0 -> needs review).
