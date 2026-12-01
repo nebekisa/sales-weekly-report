@@ -14,7 +14,7 @@ Streamlit app: upload sales CSV/Excel -> validate, clean (with audit log), compu
 - Package prices (Starter $20 / Standard $40 / Advanced $75) are experimental, not proven market rates.
 
 ## Current status
-Phase 0 in progress: folder + venv created.
+Phase 0 done: venv, folders, requirements.txt, git initialized (Python 3.13.1, project at Desktop\sales-weekly-report).
 
 ## Known issues
 None yet.

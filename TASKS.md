@@ -1,7 +1,7 @@
 ﻿# TASKS
 
 ## Completed
-- (none yet)
+- Phase 0: venv, folders, requirements.txt, git init, first commit
 
 ## Current
 - Phase 0: project setup and architecture
