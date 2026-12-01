@@ -23,3 +23,6 @@
 
 ## Phase 2 complete (pending verification of needs_review rows)
 - Ingestion, column detection, row classification, quality findings, 21 tests.
+
+## Phase 3 complete (pending your test results)
+- Cleaning, audit log, before/after, 10 new tests.

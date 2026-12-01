@@ -40,3 +40,9 @@ None yet.
 - src/ingest.py and src/quality.py implemented. 21 tests pass.
 - Demo slice verified: 13,842 rows classified, 180 duplicates, 2,833 missing customers (20.5%), 338 missing descriptions.
 - Open: 14-row gap between C-invoice rows (232) and cancellation rows (218); 44 needs_review rows being inspected.
+
+## Phase 3 status
+- src/clean.py implemented: clean_df, excluded_df (reason codes), audit, before_after, changes log.
+- Decisions: duplicate exclusion OFF by default (user decision). unparseable rows always excluded. Duplicate impact reported even when off.
+- Invariant rows_before = rows_kept + rows_excluded enforced in code and tests.
+- Customer ID normalised to text in new column customer_id. product_name = most frequent description per code (display only).
