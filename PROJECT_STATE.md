@@ -51,3 +51,6 @@ None yet.
 - src/metrics.py: kpis, weekly (Mon-Sun, complete_week flag), daily, top_products, by_country, week_comparison. Pure functions on clean_df.
 - Refunds counted in cancellation week. Orders = distinct invoices with a sale row. No currency symbol (currency unconfirmed).
 - Awaiting test results and demo output.
+
+## Phase 5 status
+- app.py skeleton: landing, demo/upload, column confirmation, filters, KPI cards, quality and cleaning tabs. Charts and week comparison pending (Step 2).
