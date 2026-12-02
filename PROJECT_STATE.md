@@ -54,3 +54,9 @@ None yet.
 
 ## Phase 5 status
 - app.py skeleton: landing, demo/upload, column confirmation, filters, KPI cards, quality and cleaning tabs. Charts and week comparison pending (Step 2).
+
+## Phase 5 Step 1 verified (user-tested)
+- Demo, filters, duplicate toggle, upload and column confirmation verified by user.
+
+## Phase 5 Step 2 status
+- src/charts.py (Plotly), src/insights.py (descriptive only), app.py with 5 tabs, week picker, formatted tables. 48 tests expected.

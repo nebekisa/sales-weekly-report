@@ -3,9 +3,11 @@ import io
 import pandas as pd
 import streamlit as st
 
+from src.charts import countries_chart, daily_chart, products_chart, weekly_chart
 from src.clean import clean
 from src.ingest import IngestError, REQUIRED, detect_columns, read_upload
-from src.metrics import kpis
+from src.insights import build_insights
+from src.metrics import by_country, daily, kpis, top_products, week_comparison, weekly
 from src.quality import analyze
 
 st.set_page_config(page_title="Weekly Sales Report", page_icon="📊", layout="wide")
@@ -33,7 +35,17 @@ def run_pipeline(df: pd.DataFrame, mapping: dict, exclude_duplicates: bool):
 
 
 def fmt(x, decimals=2):
-    return "n/a" if x is None else f"{x:,.{decimals}f}"
+    return "n/a" if x is None or pd.isna(x) else f"{x:,.{decimals}f}"
+
+
+def fmt_before_after(ba: pd.DataFrame) -> pd.DataFrame:
+    out = ba.copy().astype(object)
+    for name in ba.index:
+        dec = 2 if name == "Gross sales" else 0
+        for c in ba.columns:
+            v = float(ba.loc[name, c])
+            out.loc[name, c] = f"{v:+,.{dec}f}" if c == "Change" and v != 0 else f"{v:,.{dec}f}"
+    return out
 
 
 # ---------- Landing ----------
@@ -116,12 +128,18 @@ with st.sidebar:
         if isinstance(picked, tuple) and len(picked) == 2:
             day = view["date_parsed"].dt.normalize()
             view = view[(day >= pd.Timestamp(picked[0])) & (day <= pd.Timestamp(picked[1]))]
+        else:
+            st.warning("Pick an end date to apply the date filter. Showing all dates for now.")
     ccol = mapping.get("country")
     if ccol:
-        countries = sorted(view[ccol].dropna().astype(str).unique())
-        chosen = st.multiselect("Country", countries, placeholder="All countries")
+        countries_available = sorted(view[ccol].dropna().astype(str).unique())
+        chosen = st.multiselect("Country", countries_available, placeholder="All countries")
         if chosen:
             view = view[view[ccol].astype(str).isin(chosen)]
+
+if view.empty:
+    st.warning("No rows match the current filters. Widen the date range or clear the country filter.")
+    st.stop()
 
 # ---------- KPIs ----------
 k = kpis(view, mapping)
@@ -137,16 +155,81 @@ c[0].metric("Refunds", fmt(k["refunds"]), help="Cancellation rows, counted on th
 c[1].metric("Discounts", fmt(k["discounts"]))
 c[2].metric("Known customers", fmt(k["customers_known"], 0))
 c[3].metric("Sales rows without customer ID", f"{fmt(k['sale_rows_without_customer_pct'], 1)}%")
-st.caption("No currency symbol: the file does not state its currency. Shipping, fees and manual entries are not included in sales.")
+st.caption("No currency symbol: the file does not state its currency. "
+           "Shipping, fees and manual entries are not included in sales.")
+
+# ---------- Metric tables (filters apply) ----------
+wk = weekly(view, mapping)
+dy = daily(view, mapping)
+top = top_products(view, mapping, n=10)
+ctry = by_country(view, mapping, n=10)
 
 # ---------- Tabs ----------
-tab_q, tab_c = st.tabs(["Data quality", "Cleaning"])
+tab_o, tab_p, tab_w, tab_q, tab_c = st.tabs(
+    ["Overview", "Products & countries", "Week comparison", "Data quality", "Cleaning"])
+
+with tab_o:
+    st.markdown("**What the data shows**")
+    lines = build_insights(k, top, ctry, week_comparison(wk), dy)
+    if lines:
+        for line in lines:
+            st.markdown(f"- {line}")
+    else:
+        st.info("Not enough sales data for observations.")
+    st.caption("Observations describe the numbers. They do not explain causes.")
+    if not wk.empty:
+        st.plotly_chart(weekly_chart(wk), width="stretch")
+        st.plotly_chart(daily_chart(dy), width="stretch")
+
+with tab_p:
+    if top.empty:
+        st.info("No product sales in the selected data.")
+    else:
+        st.plotly_chart(products_chart(top), width="stretch")
+        st.dataframe(top.round(2), hide_index=True, width="stretch")
+    if ctry is not None and not ctry.empty:
+        st.plotly_chart(countries_chart(ctry), width="stretch")
+    elif ctry is None:
+        st.caption("No country column in this file.")
+
+with tab_w:
+    options = list(wk["week_start"].iloc[1:])
+    if not options:
+        st.info("Week comparison needs at least two weeks of data in the selected range.")
+    else:
+        pick = st.selectbox("Week to compare with the week before it", options, index=len(options) - 1,
+                            format_func=lambda x: f"Week of {x:%d %b %Y} (Mon-Sun)")
+        comp = week_comparison(wk, pick)
+        if not (comp["current_complete"] and comp["previous_complete"]):
+            st.warning("One of these weeks is not fully covered by the data (or the date filter), "
+                       "so the comparison may be unfair.")
+        t = comp["table"].set_index("metric")
+        names = {"gross_sales": "Gross sales", "net_sales": "Net sales", "orders": "Orders",
+                 "avg_order_value": "Avg order value", "units_sold": "Units sold"}
+        cols = st.columns(4)
+        for col, key in zip(cols, ["gross_sales", "net_sales", "orders", "avg_order_value"]):
+            r = t.loc[key]
+            dec = 0 if key == "orders" else 2
+            delta = None if pd.isna(r["change"]) else (
+                f"{r['change']:+,.{dec}f}" + ("" if pd.isna(r["pct_change"]) else f" ({r['pct_change']:+.1f}%)"))
+            col.metric(names[key], fmt(r["current"], dec), delta)
+        show = pd.DataFrame({
+            "Metric": [names[m] for m in t.index],
+            f"Week of {comp['previous_week']:%d %b}": [fmt(v) for v in t["previous"]],
+            f"Week of {comp['current_week']:%d %b}": [fmt(v) for v in t["current"]],
+            "Change": [fmt(v) for v in t["change"]],
+            "% change": ["n/a" if pd.isna(v) else f"{v:+.1f}%" for v in t["pct_change"]],
+        })
+        st.dataframe(show, hide_index=True, width="stretch")
+        st.caption("% change is n/a when the earlier week was zero.")
+
 with tab_q:
     if quality.findings:
         st.dataframe(pd.DataFrame([vars(f) for f in quality.findings]), hide_index=True, width="stretch")
     else:
         st.success("No data-quality issues found.")
     st.caption("Findings describe the whole upload, before any filters.")
+
 with tab_c:
     s = cleaned.summary
     st.write(f"Rows before: **{s['rows_before']:,}**, kept: **{s['rows_kept']:,}**, excluded: **{s['rows_excluded']:,}**")
@@ -154,7 +237,7 @@ with tab_c:
     st.write(f"Exact duplicates: **{di['rows']:,}** rows, worth **{fmt(di['gross_sales_impact'])}** of gross sales. "
              f"{'Excluded.' if s['duplicates_excluded'] else 'Kept (switch on in the sidebar to exclude).'}")
     st.markdown("**Before and after**")
-    st.dataframe(cleaned.before_after, width="stretch")
+    st.dataframe(fmt_before_after(cleaned.before_after), width="stretch")
     st.markdown("**Exclusion rules**")
     st.dataframe(cleaned.audit.drop(columns=["sale_rows"]), hide_index=True, width="stretch")
     if not cleaned.changes.empty:
