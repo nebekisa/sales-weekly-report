@@ -29,3 +29,6 @@
 
 ## Phase 3 verified
 - 32 tests pass; demo run matches predictions (duplicates 180 rows / 876.47 gross impact, 11,009 customer-ID tidy-ups).
+
+## Phase 4 verified
+- 44 tests pass; demo KPIs reconcile with weekly totals and cleaning cross-check.
