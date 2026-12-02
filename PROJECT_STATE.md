@@ -46,3 +46,8 @@ None yet.
 - Decisions: duplicate exclusion OFF by default (user decision). unparseable rows always excluded. Duplicate impact reported even when off.
 - Invariant rows_before = rows_kept + rows_excluded enforced in code and tests.
 - Customer ID normalised to text in new column customer_id. product_name = most frequent description per code (display only).
+
+## Phase 4 status
+- src/metrics.py: kpis, weekly (Mon-Sun, complete_week flag), daily, top_products, by_country, week_comparison. Pure functions on clean_df.
+- Refunds counted in cancellation week. Orders = distinct invoices with a sale row. No currency symbol (currency unconfirmed).
+- Awaiting test results and demo output.

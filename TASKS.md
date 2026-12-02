@@ -26,3 +26,6 @@
 
 ## Phase 3 complete (pending your test results)
 - Cleaning, audit log, before/after, 10 new tests.
+
+## Phase 3 verified
+- 32 tests pass; demo run matches predictions (duplicates 180 rows / 876.47 gross impact, 11,009 customer-ID tidy-ups).
