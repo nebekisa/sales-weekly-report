@@ -60,3 +60,12 @@ None yet.
 
 ## Phase 5 Step 2 status
 - src/charts.py (Plotly), src/insights.py (descriptive only), app.py with 5 tabs, week picker, formatted tables. 48 tests expected.
+
+## Phase 5 complete (user-verified)
+- Dashboard with 5 tabs verified by user.
+
+## Phase 6 status
+- src/report.py: Excel workbook (11 sheets, native charts), CSV exports, data-handling recommendations. Text written as text (no formula injection); CSV prefixes dangerous text. Row cap 200,000 with note. Download tab in app.py. 57 tests expected.
+
+## Known issue for Phase 7
+- If an upload already has a column named like an analysis column (amount, row_type, product_name, customer_id, is_duplicate...), analysis overwrites it. Add a test and fix (prefix analysis columns or refuse). Not triggered by demo data.

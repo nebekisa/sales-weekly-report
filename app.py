@@ -9,6 +9,7 @@ from src.ingest import IngestError, REQUIRED, detect_columns, read_upload
 from src.insights import build_insights
 from src.metrics import by_country, daily, kpis, top_products, week_comparison, weekly
 from src.quality import analyze
+from src.report import build_excel, csv_bytes, export_columns
 
 st.set_page_config(page_title="Weekly Sales Report", page_icon="📊", layout="wide")
 
@@ -165,8 +166,8 @@ top = top_products(view, mapping, n=10)
 ctry = by_country(view, mapping, n=10)
 
 # ---------- Tabs ----------
-tab_o, tab_p, tab_w, tab_q, tab_c = st.tabs(
-    ["Overview", "Products & countries", "Week comparison", "Data quality", "Cleaning"])
+tab_o, tab_p, tab_w, tab_q, tab_c, tab_d = st.tabs(
+    ["Overview", "Products & countries", "Week comparison", "Data quality", "Cleaning", "Download report"])
 
 with tab_o:
     st.markdown("**What the data shows**")
@@ -243,3 +244,38 @@ with tab_c:
     if not cleaned.changes.empty:
         st.markdown("**Tidy-ups on kept rows**")
         st.dataframe(cleaned.changes, hide_index=True, width="stretch")
+
+with tab_d:
+    st.markdown("**Download the report**")
+    source_label = ("Demo: real public dataset (UCI Online Retail II, 1-14 Feb 2010), not client data"
+                    if source == "Demo data" else f"Uploaded file: {upload.name}")
+    date_text = (f"{picked[0]} to {picked[1]}"
+                 if (not dates.empty and isinstance(picked, tuple) and len(picked) == 2) else "all dates")
+    country_text = ", ".join(chosen) if (ccol and chosen) else "all countries"
+    filters_text = (f"Dates: {date_text}. Countries: {country_text}. "
+                    f"Exact duplicates: {'excluded' if exclude_dups else 'kept'}.")
+    sig = f"{source_label}|{filters_text}|{len(view)}|{k['gross_sales']}"
+
+    st.caption("The Excel report and the weekly and product files follow your filters. "
+               "The cleaned-data and excluded-rows CSVs cover the whole cleaned upload.")
+    if st.button("Prepare report files"):
+        with st.spinner("Building files..."):
+            st.session_state["report"] = {
+                "sig": sig,
+                "xlsx": build_excel(view, mapping, quality, cleaned, source_label=source_label,
+                                    filters_text=filters_text),
+                "clean": csv_bytes(export_columns(cleaned.clean_df)),
+                "excluded": csv_bytes(export_columns(cleaned.excluded_df)),
+                "weekly": csv_bytes(wk),
+                "products": csv_bytes(top),
+            }
+    rep = st.session_state.get("report")
+    if rep and rep["sig"] == sig:
+        st.download_button("Excel report (.xlsx)", rep["xlsx"], "weekly_sales_report.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        st.download_button("Cleaned data (.csv)", rep["clean"], "cleaned_data.csv", mime="text/csv")
+        st.download_button("Excluded rows (.csv)", rep["excluded"], "excluded_rows.csv", mime="text/csv")
+        st.download_button("Weekly table (.csv)", rep["weekly"], "weekly_sales.csv", mime="text/csv")
+        st.download_button("Top products (.csv)", rep["products"], "top_products.csv", mime="text/csv")
+    elif rep:
+        st.info("The data or filters changed since the files were prepared. Press the button again.")

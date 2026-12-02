@@ -32,3 +32,9 @@
 
 ## Phase 4 verified
 - 44 tests pass; demo KPIs reconcile with weekly totals and cleaning cross-check.
+
+## Phase 5 complete
+- Charts, week comparison, insights, formatted tables.
+
+## Phase 6 current
+- Excel/CSV report (pending your test results).
