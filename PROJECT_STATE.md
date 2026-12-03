@@ -69,3 +69,9 @@ None yet.
 
 ## Known issue for Phase 7
 - If an upload already has a column named like an analysis column (amount, row_type, product_name, customer_id, is_duplicate...), analysis overwrites it. Add a test and fix (prefix analysis columns or refuse). Not triggered by demo data.
+
+## Phase 6 verified (user-reported)
+- Excel/CSV report and download tab work.
+
+## Redesign Phase B
+- src/ui.py (CSS + escaped HTML builders), app.py header, status strip, 4 executive KPI cards (Net sales headline). Tabs unchanged. No currency symbol. Next: Phase C (previous-period comparison, single trend chart, product table with share, insights, currency label in Advanced options).

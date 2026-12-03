@@ -10,10 +10,12 @@ from src.insights import build_insights
 from src.metrics import by_country, daily, kpis, top_products, week_comparison, weekly
 from src.quality import analyze
 from src.report import build_excel, csv_bytes, export_columns
+from src.ui import header, inject_css, render_kpis, render_status, section
 
 st.set_page_config(page_title="Weekly Sales Report", page_icon="📊", layout="wide")
 
 DEMO_PATH = "data/sample_sales.csv"
+inject_css()
 
 
 @st.cache_data(show_spinner="Reading file...")
@@ -50,13 +52,7 @@ def fmt_before_after(ba: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------- Landing ----------
-st.title("Weekly Sales Report, automated")
-st.write(
-    "Upload a sales CSV or Excel file. The app checks the data, shows every cleaning step, "
-    "calculates sales figures with clear definitions, and builds a weekly report."
-)
-st.caption("No profit is shown because cost data is not part of a sales file. Nothing is deleted from your upload.")
-
+header()
 # ---------- Sidebar ----------
 with st.sidebar:
     st.header("1. Data")
@@ -144,21 +140,35 @@ if view.empty:
 
 # ---------- KPIs ----------
 k = kpis(view, mapping)
-st.subheader("Key figures")
-c = st.columns(5)
-c[0].metric("Gross sales", fmt(k["gross_sales"]))
-c[1].metric("Net sales", fmt(k["net_sales"]), help="Gross sales minus refunds minus discounts")
-c[2].metric("Orders", fmt(k["orders"], 0), help="Distinct invoices with at least one sale row")
-c[3].metric("Avg order value", fmt(k["avg_order_value"]), help="Gross sales divided by orders")
-c[4].metric("Units sold", fmt(k["units_sold"], 0))
-c = st.columns(4)
-c[0].metric("Refunds", fmt(k["refunds"]), help="Cancellation rows, counted on the cancellation date")
-c[1].metric("Discounts", fmt(k["discounts"]))
-c[2].metric("Known customers", fmt(k["customers_known"], 0))
-c[3].metric("Sales rows without customer ID", f"{fmt(k['sale_rows_without_customer_pct'], 1)}%")
-st.caption("No currency symbol: the file does not state its currency. "
-           "Shipping, fees and manual entries are not included in sales.")
 
+
+@st.cache_data
+def processed_at(key: str):
+    return pd.Timestamp.now()
+
+
+src_label = "Demo (real public data)" if source == "Demo data" else upload.name
+stamp = processed_at(f"{src_label}|{len(df)}|{exclude_dups}")
+d0, d1 = k["date_min"], k["date_max"]
+render_status(
+    [("Data source", src_label),
+     ("Date range", "n/a" if d0 is None else f"{d0:%d %b %Y} to {d1:%d %b %Y}"),
+     ("Rows analysed", f"{len(view):,} of {cleaned.summary['rows_before']:,} uploaded"),
+     ("Last processed", f"{stamp:%d %b %Y, %H:%M}")],
+    ["File received", "Data validated", "Data cleaned", "Report ready"])
+
+section("Executive snapshot")
+render_kpis([
+    ("Net sales", fmt(k["net_sales"]), f"Gross sales {fmt(k['gross_sales'])}",
+     "Gross sales minus refunds minus discounts"),
+    ("Orders", fmt(k["orders"], 0), "Invoices with at least one sale",
+     "Distinct invoices with at least one sale row"),
+    ("Units sold", fmt(k["units_sold"], 0), f"{fmt(k['units_returned'], 0)} units returned", ""),
+    ("Average order value", fmt(k["avg_order_value"]), "Gross sales per order", "Gross sales divided by orders"),
+])
+st.caption("No currency symbol: the file does not state its currency. "
+           "Shipping, fees and manual entries are not included in sales. "
+           "Customer and refund figures are in the tabs below.")
 # ---------- Metric tables (filters apply) ----------
 wk = weekly(view, mapping)
 dy = daily(view, mapping)
