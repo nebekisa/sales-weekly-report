@@ -1,4 +1,4 @@
-﻿"""Read uploaded CSV/Excel files and recognise column names.
+"""Read uploaded CSV/Excel files and recognise column names.
 
 Everything is read as text so the original data is preserved exactly.
 Type conversion happens later, in the cleaning step, where failures are counted.
@@ -31,6 +31,15 @@ ALIASES = {
     "discount": ["discount"],
     "refund": ["refund"],
     "total": ["total", "amount"],
+}
+
+
+UPLOADED_SUFFIX = " (uploaded)"
+
+# Columns the pipeline creates. An uploaded column with one of these exact names is renamed.
+RESERVED_COLUMNS = {
+    "qty_num", "price_num", "date_parsed", "amount", "row_type", "is_duplicate",
+    "is_suspicious", "customer_id", "product_name", "exclusion_reason",
 }
 
 
@@ -113,6 +122,25 @@ def _read_excel(raw: bytes) -> tuple[pd.DataFrame, list[str]]:
     return pd.concat(keep, ignore_index=True), notes
 
 
+def _protect_reserved(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """Rename uploaded columns that clash with analysis column names. Data is untouched."""
+    taken, new_cols, notes = set(df.columns), [], []
+    for c in df.columns:
+        if c in RESERVED_COLUMNS:
+            new = f"{c}{UPLOADED_SUFFIX}"
+            while new in taken:
+                new += "_"
+            taken.add(new)
+            notes.append(f"Your column '{c}' shares a name with an internal analysis column. "
+                         f"It was kept and renamed '{new}'.")
+            new_cols.append(new)
+        else:
+            new_cols.append(c)
+    out = df.copy()
+    out.columns = new_cols
+    return out, notes
+
+
 def read_upload(file, filename: str) -> IngestResult:
     """Read an uploaded file (file-like object or path) into a text DataFrame."""
     ext = Path(filename).suffix.lower()
@@ -134,6 +162,8 @@ def read_upload(file, filename: str) -> IngestResult:
         df, notes = _read_excel(raw)
 
     df.columns = [str(c).strip() for c in df.columns]
+    df, rename_notes = _protect_reserved(df)
+    notes.extend(rename_notes)
     before = len(df)
     df = df.dropna(how="all").reset_index(drop=True)
     if before - len(df):
@@ -148,7 +178,7 @@ def detect_columns(df: pd.DataFrame) -> ColumnMapping:
     mapping: dict[str, str] = {}
     ambiguous: dict[str, list[str]] = {}
     for canonical, aliases in ALIASES.items():
-        candidates = [c for c in df.columns if _norm(c) in aliases]
+        candidates = [c for c in df.columns if _norm(str(c).removesuffix(UPLOADED_SUFFIX)) in aliases]
         if len(candidates) == 1:
             mapping[canonical] = candidates[0]
         elif len(candidates) > 1:
