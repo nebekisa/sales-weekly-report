@@ -18,16 +18,34 @@ border:1px solid #E3E8EE;border-radius:10px;margin-bottom:.7rem}
 box-shadow:0 1px 3px rgba(16,24,40,.06)}
 .sw-label{font-size:.85rem;color:#5F6B7A;font-weight:600}
 .sw-value{font-size:2rem;font-weight:700;color:#1B2733;margin:.15rem 0;letter-spacing:-0.02em}
+.sw-delta{font-size:.9rem;font-weight:600;margin:.1rem 0 .25rem}
+.sw-up{color:#2E7D32}.sw-down{color:#C62828}.sw-flat{color:#5F6B7A}
 .sw-subline{font-size:.82rem;color:#5F6B7A}
 .sw-section{font-size:1.2rem;font-weight:700;color:#1B2733;margin:1.6rem 0 .4rem}
+.sw-summary{max-width:640px}.sw-sum-row{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-bottom:1px solid #EEF1F4;font-size:.92rem;color:#5F6B7A}.sw-sum-row b{color:#1B2733;text-align:right}
+.sw-summary{max-width:640px}.sw-sum-row{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-bottom:1px solid #EEF1F4;font-size:.92rem;color:#5F6B7A}.sw-sum-row b{color:#1B2733;text-align:right}
 </style>"""
 
+_TONES = {"up": "sw-up", "down": "sw-down", "flat": "sw-flat"}
 
-def card_html(label: str, value: str, sub: str = "", help_text: str = "") -> str:
+
+def delta_text(ch: dict | None, decimals: int = 0) -> tuple[str, str]:
+    """Plain-language change line and tone for a KPI card."""
+    if not ch or ch.get("change") is None:
+        return "No earlier period in the data to compare", "flat"
+    c, pct = ch["change"], ch.get("pct")
+    arrow, tone = ("▲", "up") if c > 0 else ("▼", "down") if c < 0 else ("■", "flat")
+    if pct is None:
+        return f"{arrow} {c:+,.{decimals}f} vs previous period (no % available)", tone
+    return f"{arrow} {abs(pct):.1f}% vs previous period", tone
+
+
+def card_html(label: str, value: str, sub: str = "", help_text: str = "", delta: str = "", tone: str = "") -> str:
     e = html.escape
     tip = f' title="{e(help_text, quote=True)}"' if help_text else ""
+    d = f'<div class="sw-delta {_TONES.get(tone, "sw-flat")}">{e(delta)}</div>' if delta else ""
     return (f'<div class="sw-card"{tip}><div class="sw-label">{e(label)}</div>'
-            f'<div class="sw-value">{e(value)}</div><div class="sw-subline">{e(sub)}</div></div>')
+            f'<div class="sw-value">{e(value)}</div>{d}<div class="sw-subline">{e(sub)}</div></div>')
 
 
 def kpi_grid_html(cards: list[tuple]) -> str:
@@ -61,3 +79,21 @@ def render_status(items, steps) -> None:
 
 def render_kpis(cards) -> None:
     st.markdown(kpi_grid_html(cards), unsafe_allow_html=True)
+
+def summary_card_html(rows: list[tuple[str, str]]) -> str:
+    e = html.escape
+    body = "".join(f'<div class="sw-sum-row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in rows)
+    return f'<div class="sw-card sw-summary"><div class="sw-label">WEEKLY SALES SUMMARY</div>{body}</div>'
+
+
+def render_summary(rows) -> None:
+    st.markdown(summary_card_html(rows), unsafe_allow_html=True)
+
+def summary_card_html(rows: list[tuple[str, str]]) -> str:
+    e = html.escape
+    body = "".join(f'<div class="sw-sum-row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in rows)
+    return f'<div class="sw-card sw-summary"><div class="sw-label">WEEKLY SALES SUMMARY</div>{body}</div>'
+
+
+def render_summary(rows) -> None:
+    st.markdown(summary_card_html(rows), unsafe_allow_html=True)

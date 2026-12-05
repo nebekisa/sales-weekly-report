@@ -1,40 +1,33 @@
-﻿# SESSION_HANDOVER (checkpoint after Phase 4)
+# SESSION_HANDOVER (checkpoint after redesign Phase C)
 
-## Objective
-Portfolio app "Sales CSV/Excel to Automated Weekly Report" (Streamlit, pandas, Plotly) for Upwork. Honest, tested, no invented results. Packages Starter $20/Standard $40/Advanced $75 are EXPERIMENTAL prices, not market rates.
+## Goal
+Streamlit app "Sales Weekly": upload sales CSV/Excel -> validate, clean (audit log) -> KPIs -> dashboard -> Excel/CSV report. Honest Upwork portfolio piece. Package prices (Starter $20 / Standard $40 / Advanced $75) are EXPERIMENTAL, not market rates. Never invent testimonials, client results, profit or currency.
 
-## Completed and verified (44 tests pass)
-- Phase 0-1: setup, rules (docs/ANALYTICAL_RULES.md), demo slice data/sample_sales.csv (UCI Online Retail II, 1-14 Feb 2010, 13,842 rows).
-- Phase 2: src/ingest.py (read as text, column aliases), src/quality.py (row_type classification, findings).
-- Phase 3: src/clean.py (duplicates OFF by default, reason codes, audit, before_after, invariant rows_before = kept + excluded).
-- Phase 4: src/metrics.py (kpis, weekly Mon-Sun, daily, top_products, by_country, week_comparison).
-- Demo numbers: gross 207,833.08; refunds 2,648.29; discounts 500.62; net 204,684.17; orders 564; AOV 368.50.
+## Architecture (pipeline; original data never modified)
+read_upload -> detect_columns -> analyze (row_type, flags) -> clean (reason codes, duplicates OFF by default) -> metrics -> insights/charts/report -> app.py
+Files: src/{ingest,quality,clean,metrics,insights,charts,report,ui}.py; app.py; tests/test_*.py; docs/ANALYTICAL_RULES.md; data/sample_sales.csv (UCI Online Retail II, 1-14 Feb 2010, 13,842 rows, real public data); data/private/ (gitignored, full dataset); scripts/.
 
-## Files
-src/{__init__,ingest,quality,clean,metrics}.py; tests/test_{ingest,quality,clean,metrics}.py; scripts/ (inspection and try_*.py helpers); docs/ANALYTICAL_RULES.md; data/sample_sales.csv; data/private/ (gitignored: full UCI data); pytest.ini; requirements.txt; PROJECT_STATE.md; TASKS.md.
-
-## Environment
-Windows, PowerShell, VS Code, Python 3.13.1, venv .venv. streamlit 1.67.0, pandas 3.1.2, plotly 7.2.0, openpyxl 3.1.5, xlsxwriter 3.3.5, pytest 9.2.0.
+## Status
+- Verified by me with real output: Phases 0-4 (44 tests), demo numbers: gross 207,833.08; refunds 2,648.29; discounts 500.62; net 204,684.17; orders 564; AOV 368.50.
+- User-reported working (no numbers sent): Phase 5 dashboard, Phase 6 Excel/CSV report, redesign Phase B (header, status strip, KPI cards), redesign Phase C (period comparison, trend chart, product performance). Expected test count after C: 74.
+- In progress: redesign Phase D (weekly summary card, data-quality section, export bar, empty/error states).
 
 ## Decisions not to change
-- Pipeline: read_upload -> detect_columns -> analyze -> clean -> metrics. Original data never modified.
-- Duplicates: flag, exclusion off by default, impact always reported.
-- Net = Gross - Refunds - Discounts. Refunds count in cancellation week. Orders = distinct invoices with a sale row.
-- Shipping/fees/manual/adjustment/test shown separately, never in product sales.
-- No profit. No currency symbol until confirmed on the UCI page. Never invent testimonials or client results.
+Net = Gross - Refunds - Discounts; refunds counted in cancellation week; orders = distinct invoices with a sale row; shipping/fees/manual excluded from sales; no profit; no currency symbol unless user sets label (Advanced options); previous period = equal-length range before selection, only if fully inside data; no % when earlier value <= 0; insights describe, never explain causes.
 
 ## Known issues / open
-- Currency and license (CC BY 4.0?) unconfirmed on UCI page.
-- No Streamlit UI tested yet. Performance on large files untested (Phase 7).
-- try_metrics.py prints a harmless round() warning.
+- UCI currency and license (CC BY 4.0?) unconfirmed: needed before README.
+- If an upload has a column named like an analysis column (amount, row_type, product_name, customer_id...), it is overwritten: fix + test in Phase 7.
+- Duplicate checkbox still in sidebar section 2 (not Advanced options).
+- Performance on 15k / 1M rows untested. Category filter path untested (demo has no category).
+- PowerShell: write files with UTF8Encoding($false) (BOM broke config.toml once).
 
-## Next tasks
-1. Phase 5: app.py (landing, demo/upload, column confirmation, KPIs, quality and cleaning views), then charts, filters, week comparison, styling.
-2. Phase 6: Excel/CSV report export. 3. Phase 7: edge cases, 15k/1M-row performance. 4. Phase 8-9: README, screenshots, case study, final review.
+## Next
+Finish Phase D, then Phase 7 (edge cases, performance, column-collision fix), Phase 8 (README, screenshots, case study; label demo results as illustrative), Phase 9 (client-style review).
 
 ## Resume
-cd C:\Users\hp\Desktop\sales-weekly-report; .\.venv\Scripts\Activate.ps1; pytest -q; git log --oneline
-Inspect before editing: PROJECT_STATE.md, TASKS.md, docs/ANALYTICAL_RULES.md, src/*.py, app.py (if it exists).
+cd C:\Users\hp\Desktop\sales-weekly-report; .\.venv\Scripts\Activate.ps1; pytest -q; git log --oneline; streamlit run app.py
+Env: Windows, PowerShell, Python 3.13.1, streamlit 1.67.0, pandas 3.1.2, plotly 7.2.0, openpyxl 3.1.5, xlsxwriter 3.3.5, pytest 9.2.0.
 
 ## NEW CHAT PROMPT
-I am building "Sales CSV/Excel to Automated Weekly Report" (Streamlit, pandas, Plotly, Windows PowerShell, VS Code) as an honest Upwork portfolio project. I am a BSc Data Science student; teach in simple English. Act as a demanding senior engineer and mentor. First ask me to run: Get-Content SESSION_HANDOVER.md, PROJECT_STATE.md, TASKS.md and list src and tests, then inspect the actual source before changing anything. Do not assume earlier chat context. Work in small phases, give complete files and exact PowerShell commands, wait for my test results, never claim untested features work, and update the three tracking files after each phase.
+I am building "Sales Weekly" (Streamlit, pandas, Plotly; Windows PowerShell, VS Code) as an honest Upwork portfolio project. I am a BSc Data Science student; use simple English. Read SESSION_HANDOVER.md, PROJECT_STATE.md and TASKS.md first (ask me to run Get-Content on them and list src and tests), inspect the existing source, continue from the recorded state, and do not restart or rebuild completed work. Work in small phases with complete files and exact PowerShell commands, wait for my pasted test output (including the final pytest line) before moving on, never claim untested features work, and update the tracking files after each phase.

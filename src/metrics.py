@@ -187,3 +187,107 @@ def week_comparison(weekly_df: pd.DataFrame, current_week=None) -> dict | None:
         "previous_complete": bool(prev.get("complete_week", True)),
         "table": pd.DataFrame(rows),
     }
+
+# ===== Phase C additions =====
+_CARD_KEYS = ["net_sales", "orders", "units_sold", "avg_order_value"]
+_PP_COLS = ["product_code", "product_name", "net_sales", "units_sold", "orders", "share_pct",
+            "gross_sales", "refunds", "units_returned"]
+
+
+def latest_full_week(lo, hi):
+    """(start, end) of the latest Monday-Sunday week fully inside [lo, hi], or None."""
+    lo, hi = pd.Timestamp(lo).normalize(), pd.Timestamp(hi).normalize()
+    end = hi if hi.weekday() == 6 else hi - pd.Timedelta(days=hi.weekday() + 1)
+    start = end - pd.Timedelta(days=6)
+    return (start, end) if start >= lo else None
+
+
+def rows_in_range(df: pd.DataFrame, start, end) -> pd.DataFrame:
+    """Rows dated from the start of `start` to the end of the day `end` (inclusive)."""
+    day = df["date_parsed"].dt.normalize()
+    return df[(day >= pd.Timestamp(start).normalize()) & (day <= pd.Timestamp(end).normalize())]
+
+
+def previous_period(base: pd.DataFrame, mapping: dict[str, str], start, end, data_min):
+    """KPIs for the equally long range just before [start, end].
+    None unless that range lies fully inside the data and contains rows."""
+    start, end = pd.Timestamp(start).normalize(), pd.Timestamp(end).normalize()
+    n = (end - start).days + 1
+    p_end = start - pd.Timedelta(days=1)
+    p_start = p_end - pd.Timedelta(days=n - 1)
+    if data_min is None or pd.isna(data_min) or p_start < pd.Timestamp(data_min).normalize():
+        return None
+    prev = rows_in_range(base, p_start, p_end)
+    if prev.empty:
+        return None
+    return {"start": p_start, "end": p_end, "kpis": kpis(prev, mapping)}
+
+
+def kpi_changes(cur: dict, prev: dict | None) -> dict:
+    """Change and percentage per headline KPI. A percentage is None when the earlier value is zero or negative."""
+    out: dict = {}
+    for key in _CARD_KEYS:
+        if prev is None:
+            out[key] = None
+            continue
+        change, pct = _delta(cur[key], prev[key])
+        if pct is not None and float(prev[key]) < 0:
+            pct = None
+        out[key] = {"change": change, "pct": pct}
+    return out
+
+
+def auto_granularity(span_days: int) -> str:
+    return "Daily" if span_days <= 31 else "Weekly" if span_days <= 120 else "Monthly"
+
+
+def monthly(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:
+    d = df.dropna(subset=["date_parsed"])
+    if d.empty:
+        return pd.DataFrame(columns=["month_start"] + _COLS)
+    p = _parts(d, mapping)
+    key = p["date_parsed"].dt.to_period("M").dt.start_time
+    tbl = p.groupby(key).agg(**_AGG)
+    tbl = tbl.reindex(pd.date_range(tbl.index.min(), tbl.index.max(), freq="MS"))
+    for c in _AGG:
+        tbl[c] = tbl[c].fillna(0)
+    tbl["orders"] = tbl["orders"].astype(int)
+    tbl["customers"] = tbl["customers"].astype(int)
+    tbl = _finish(tbl)
+    tbl.index.name = "month_start"
+    return tbl.reset_index()
+
+
+def product_performance(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:
+    """All products with net sales, units, orders and share of net product sales (sale and cancellation rows only)."""
+    p = _parts(df[df["row_type"].isin(["sale", "cancellation"])], mapping)
+    if p.empty:
+        return pd.DataFrame(columns=_PP_COLS)
+    code = p[mapping["product_id"]].astype(str).str.strip()
+    g = p.groupby(code).agg(
+        product_name=("product_name", "first"), gross_sales=("gross", "sum"), refunds=("refund", "sum"),
+        units_sold=("units_sold", "sum"), units_returned=("units_returned", "sum"),
+        orders=("order_id", "nunique"))
+    g["net_sales"] = g["gross_sales"] - g["refunds"]
+    g["product_name"] = [nm if pd.notna(nm) else c for c, nm in zip(g.index, g["product_name"])]
+    total = g["net_sales"].sum()
+    g["share_pct"] = (g["net_sales"] / total * 100) if total > 0 else np.nan
+    g.index.name = "product_code"
+    g = g.reset_index().sort_values(["net_sales", "product_code"], ascending=[False, True])
+    return g[_PP_COLS].reset_index(drop=True)
+
+
+def lowest_sellers(pp: pd.DataFrame, n: int = 5) -> pd.DataFrame:
+    """Lowest net sales among products that sold at least once. Descriptive only."""
+    if pp.empty:
+        return pp.copy()
+    s = pp[pp["gross_sales"] > 0]
+    return s.sort_values(["net_sales", "product_code"]).head(n).reset_index(drop=True)
+
+
+def most_returned(pp: pd.DataFrame, n: int = 5) -> pd.DataFrame:
+    if pp.empty:
+        return pp.copy()
+    r = pp[pp["units_returned"] > 0].copy()
+    r["return_rate_pct"] = r["units_returned"] / r["units_sold"].where(r["units_sold"] > 0) * 100
+    return r.sort_values(["units_returned", "product_code"], ascending=[False, True]).head(n).reset_index(drop=True)

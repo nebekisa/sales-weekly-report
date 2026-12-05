@@ -70,3 +70,36 @@ def products_chart(t) -> go.Figure:
 
 def countries_chart(c) -> go.Figure:
     return _hbar(c, c["country"].astype(str), "net_sales", "Top countries by net sales", "%{y}")
+
+_DATE_FMT = {"Daily": "%a %d %b %Y", "Weekly": "Week of %d %b %Y", "Monthly": "%b %Y"}
+_TICK_FMT = {"Daily": "%d %b", "Weekly": "%d %b", "Monthly": "%b %Y"}
+
+
+def trend_chart(t, x_col: str, metric: str, label: str, granularity: str) -> go.Figure:
+    vf = ",.2f" if metric == "net_sales" else ",.0f"
+    fig = go.Figure()
+    fig.add_scatter(
+        x=t[x_col], y=t[metric], name=label, mode="lines+markers", fill="tozeroy",
+        fillcolor="rgba(31,78,121,0.10)", line=dict(color=PRIMARY, width=3), marker=dict(size=7),
+        customdata=t[["gross_sales", "refunds", "orders"]].to_numpy(),
+        hovertemplate=("%{x|" + _DATE_FMT[granularity] + "}<br>" + label + ": %{y:" + vf + "}"
+                       "<br>Gross sales: %{customdata[0]:,.2f}<br>Refunds: %{customdata[1]:,.2f}"
+                       "<br>Orders: %{customdata[2]:,.0f}<extra></extra>"),
+    )
+    fig.update_xaxes(tickformat=_TICK_FMT[granularity])
+    fig.update_layout(showlegend=False)
+    return _style(fig, f"{label} over time ({granularity.lower()})", height=380)
+
+
+def product_bars(t, metric: str, label: str) -> go.Figure:
+    d = t.iloc[::-1]
+    names = d["product_name"].astype(str).str.slice(0, 34) + " (" + d["product_code"].astype(str) + ")"
+    fig = go.Figure(go.Bar(
+        x=d[metric], y=names, orientation="h", marker_color=PRIMARY,
+        text=[f"{v:,.0f}" for v in d[metric]], textposition="outside", cliponaxis=False,
+        customdata=d[["net_sales", "units_sold", "orders", "share_pct"]].to_numpy(),
+        hovertemplate=("%{y}<br>Net sales: %{customdata[0]:,.2f}<br>Units sold: %{customdata[1]:,.0f}"
+                       "<br>Orders: %{customdata[2]:,.0f}<br>Share of net sales: %{customdata[3]:.1f}%<extra></extra>"),
+    ))
+    fig.update_xaxes(gridcolor="#E6E6E6")
+    return _style(fig, f"Top {len(d)} products by {label.lower()}", height=max(300, 34 * len(d) + 110))

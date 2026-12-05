@@ -3,14 +3,16 @@ import io
 import pandas as pd
 import streamlit as st
 
-from src.charts import countries_chart, daily_chart, products_chart, weekly_chart
+from src.charts import countries_chart, product_bars, trend_chart
 from src.clean import clean
 from src.ingest import IngestError, REQUIRED, detect_columns, read_upload
-from src.insights import build_insights
-from src.metrics import by_country, daily, kpis, top_products, week_comparison, weekly
+from src.insights import build_insights, comparison_sentence, quality_overview, weekly_summary
+from src.metrics import (auto_granularity, by_country, daily, kpi_changes, kpis, latest_full_week, lowest_sellers,
+                         monthly, most_returned, previous_period, product_performance, rows_in_range,
+                         top_products, week_comparison, weekly)
 from src.quality import analyze
-from src.report import build_excel, csv_bytes, export_columns
-from src.ui import header, inject_css, render_kpis, render_status, section
+from src.report import audit_log_df, build_excel, csv_bytes, export_columns
+from src.ui import delta_text, header, inject_css, render_kpis, render_status, render_summary, section
 
 st.set_page_config(page_title="Weekly Sales Report", page_icon="📊", layout="wide")
 
@@ -73,12 +75,12 @@ try:
         df, notes = load_demo()
         st.info("Demo mode: real public dataset (UCI Online Retail II, 1-14 Feb 2010). Not client data.")
     elif upload is None:
-        st.info("Choose a file in the sidebar, or switch to Demo data.")
+        st.info("Upload your sales CSV or Excel file in the sidebar to generate your weekly report, or switch to Demo data to explore.")
         st.stop()
     else:
         df, notes = load_upload(upload.getvalue(), upload.name)
 except IngestError as e:
-    st.error(str(e))
+    st.error(f"{e} Please check the file and upload it again.")
     st.stop()
 
 for n in notes:
@@ -88,7 +90,7 @@ for n in notes:
 det = detect_columns(df)
 mapping = dict(det.mapping)
 if not det.ok:
-    st.warning("Please confirm which columns to use. Nothing has been guessed.")
+    st.warning("We could not recognise every required column. Choose the right column for each item below. Nothing has been guessed." + (" Missing: " + ", ".join(det.missing_required) + "." if det.missing_required else ""))
     labels = {"invoice": "Invoice / order number", "product_id": "Product code", "quantity": "Quantity",
               "date": "Date", "price": "Unit price"}
     for key in REQUIRED:
@@ -112,34 +114,64 @@ with st.expander("Columns recognised"):
 quality, cleaned = run_pipeline(df, mapping, exclude_dups)
 data = cleaned.clean_df
 if data.empty:
-    st.error("No usable rows remain after cleaning. See the Cleaning tab for the reasons.")
+    st.error("No usable rows remain after cleaning. Every row was excluded; the reasons are listed below.")
+    st.dataframe(cleaned.audit[["reason", "applied", "rows", "rule"]], hide_index=True, width="stretch")
+    st.stop()
 
 # ---------- Filters ----------
 with st.sidebar:
     st.header("3. Filters")
     dates = data["date_parsed"].dropna()
-    view = data
+    base = data
+    picked = None
+    period_start = period_end = None
+    ccol = mapping.get("country")
+    chosen = []
     if not dates.empty:
         lo, hi = dates.min().date(), dates.max().date()
         picked = st.date_input("Date range", value=(lo, hi), min_value=lo, max_value=hi)
         if isinstance(picked, tuple) and len(picked) == 2:
-            day = view["date_parsed"].dt.normalize()
-            view = view[(day >= pd.Timestamp(picked[0])) & (day <= pd.Timestamp(picked[1]))]
+            period_start, period_end = pd.Timestamp(picked[0]), pd.Timestamp(picked[1])
         else:
+            period_start, period_end = pd.Timestamp(lo), pd.Timestamp(hi)
+            picked = (lo, hi)
             st.warning("Pick an end date to apply the date filter. Showing all dates for now.")
-    ccol = mapping.get("country")
+        mode = st.radio("Reporting period", ["Selected date range", "Latest full week"],
+                        help="'Latest full week' shows the last complete Monday-Sunday week inside the "
+                             "selected dates and compares it with the week before.")
+        if mode == "Latest full week":
+            wkb = latest_full_week(period_start, period_end)
+            if wkb is None:
+                st.warning("No complete Monday-Sunday week inside the selected dates. Showing the selected range.")
+            else:
+                period_start, period_end = wkb
+                picked = (period_start.date(), period_end.date())
+                st.caption(f"Showing {period_start:%d %b} to {period_end:%d %b %Y}.")
     if ccol:
-        countries_available = sorted(view[ccol].dropna().astype(str).unique())
-        chosen = st.multiselect("Country", countries_available, placeholder="All countries")
+        available = sorted(data[ccol].dropna().astype(str).unique())
+        chosen = st.multiselect("Country", available, placeholder="All countries")
         if chosen:
-            view = view[view[ccol].astype(str).isin(chosen)]
+            base = base[base[ccol].astype(str).isin(chosen)]
+    with st.expander("Advanced options"):
+        currency = st.text_input("Currency label (optional)", placeholder="e.g. GBP or £",
+                                 help="Shown on the money cards only. Leave blank if unknown.")
+        detail = st.selectbox("Chart detail", ["Auto", "Daily", "Weekly", "Monthly"])
 
+view = base if period_start is None else rows_in_range(base, period_start, period_end)
 if view.empty:
     st.warning("No rows match the current filters. Widen the date range or clear the country filter.")
     st.stop()
 
 # ---------- KPIs ----------
 k = kpis(view, mapping)
+prev = None if period_start is None else previous_period(base, mapping, period_start, period_end, dates.min())
+changes = kpi_changes(k, prev["kpis"] if prev else None)
+cur = currency.strip()
+prefix = cur if len(cur) == 1 else (cur + " " if cur else "")
+
+
+def money(v):
+    return "n/a" if v is None or pd.isna(v) else f"{prefix}{v:,.2f}"
 
 
 @st.cache_data
@@ -158,51 +190,188 @@ render_status(
     ["File received", "Data validated", "Data cleaned", "Report ready"])
 
 section("Executive snapshot")
+cards = []
+for label, key, value, sub, tip, dec in [
+    ("Net sales", "net_sales", money(k["net_sales"]), f"Gross sales {money(k['gross_sales'])}",
+     "Gross sales minus refunds minus discounts", 2),
+    ("Orders", "orders", fmt(k["orders"], 0), "Invoices with at least one sale",
+     "Distinct invoices with at least one sale row", 0),
+    ("Units sold", "units_sold", fmt(k["units_sold"], 0), f"{fmt(k['units_returned'], 0)} units returned", "", 0),
+    ("Average order value", "avg_order_value", money(k["avg_order_value"]), "Gross sales per order",
+     "Gross sales divided by orders", 2),
+]:
+    dtxt, tone = delta_text(changes[key], dec)
+    cards.append((label, value, sub, tip, dtxt, tone))
+render_kpis(cards)
+
+pct_nc = k["sale_rows_without_customer_pct"]
 render_kpis([
-    ("Net sales", fmt(k["net_sales"]), f"Gross sales {fmt(k['gross_sales'])}",
-     "Gross sales minus refunds minus discounts"),
-    ("Orders", fmt(k["orders"], 0), "Invoices with at least one sale",
-     "Distinct invoices with at least one sale row"),
-    ("Units sold", fmt(k["units_sold"], 0), f"{fmt(k['units_returned'], 0)} units returned", ""),
-    ("Average order value", fmt(k["avg_order_value"]), "Gross sales per order", "Gross sales divided by orders"),
+    ("Refunds", money(k["refunds"]), "Counted on the cancellation date", ""),
+    ("Discounts", money(k["discounts"]), "Discount lines, reported separately", ""),
+    ("Known customers", fmt(k["customers_known"], 0), "Rows without a customer ID are not counted", ""),
+    ("Sales rows without customer ID", "n/a" if pct_nc is None else f"{pct_nc:.1f}%", "Customer figures are a lower bound", ""),
 ])
-st.caption("No currency symbol: the file does not state its currency. "
-           "Shipping, fees and manual entries are not included in sales. "
-           "Customer and refund figures are in the tabs below.")
+if prev:
+    st.caption(f"Changes compare with {prev['start']:%d %b} to {prev['end']:%d %b %Y}: "
+               "the same number of days just before the selected period.")
+else:
+    st.caption("No comparison shown: the data has no equally long period just before the selected dates. "
+               "Try 'Latest full week' in the sidebar.")
+st.caption(("Money values are labelled " + cur + ". ") if cur else
+           "No currency symbol: the file does not state its currency (set a label under Advanced options). ")
+st.caption("Shipping, fees and manual entries are not included in sales.")
+
 # ---------- Metric tables (filters apply) ----------
 wk = weekly(view, mapping)
 dy = daily(view, mapping)
 top = top_products(view, mapping, n=10)
 ctry = by_country(view, mapping, n=10)
 
+# ---------- What happened ----------
+section("What happened in this period")
+span = 1 if d0 is None else (d1.normalize() - d0.normalize()).days + 1
+gran = auto_granularity(span) if detail == "Auto" else detail
+if gran == "Daily":
+    trend_df, xcol = dy, "date"
+elif gran == "Weekly":
+    trend_df, xcol = wk, "week_start"
+else:
+    trend_df, xcol = monthly(view, mapping), "month_start"
+
+lines = build_insights(k, top, ctry, week_comparison(wk), dy)
+sentence = comparison_sentence(changes["net_sales"], prev)
+if sentence:
+    lines = [sentence] + lines
+for line in lines[:6]:
+    st.markdown(f"- {line}")
+st.caption("Observations describe the numbers. They do not explain causes.")
+
+metric_label = st.radio("Show", ["Net sales", "Orders", "Units sold"], horizontal=True, key="trend_metric")
+metric_col = {"Net sales": "net_sales", "Orders": "orders", "Units sold": "units_sold"}[metric_label]
+if trend_df.empty:
+    st.info("No dated sales to chart in the selected data.")
+else:
+    st.plotly_chart(trend_chart(trend_df, xcol, metric_col, metric_label, gran), width="stretch")
+    if gran == "Weekly" and not wk["complete_week"].all():
+        st.caption("Some weeks are not fully covered by the data or the date filter, so their totals look lower.")
+
+# ---------- Product performance ----------
+section("Product performance")
+pp = product_performance(view, mapping)
+if pp.empty:
+    st.info("No product sales in the selected data.")
+else:
+    rank_label = st.radio("Rank products by", ["Net sales", "Units sold"], horizontal=True, key="prod_metric")
+    rank_col = "net_sales" if rank_label == "Net sales" else "units_sold"
+    top_n = pp.sort_values([rank_col, "product_code"], ascending=[False, True]).head(10)
+    st.plotly_chart(product_bars(top_n, rank_col, rank_label), width="stretch")
+
+    st.markdown("**All products** (click a column header to sort)")
+    show = pp[["product_name", "product_code", "net_sales", "units_sold", "orders", "share_pct", "units_returned"]].rename(
+        columns={"product_name": "Product", "product_code": "Code", "net_sales": "Net sales",
+                 "units_sold": "Units sold", "orders": "Orders", "share_pct": "Share of net sales (%)",
+                 "units_returned": "Units returned"})
+    st.dataframe(show, hide_index=True, width="stretch", column_config={
+        "Net sales": st.column_config.NumberColumn(format="%.2f"),
+        "Units sold": st.column_config.NumberColumn(format="%.0f"),
+        "Orders": st.column_config.NumberColumn(format="%.0f"),
+        "Share of net sales (%)": st.column_config.NumberColumn(format="%.1f"),
+        "Units returned": st.column_config.NumberColumn(format="%.0f"),
+    })
+    st.caption("Share = a product's net sales divided by net sales of all products in the selected data.")
+
+    low, ret = lowest_sellers(pp), most_returned(pp)
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("**Lowest net sales among products that sold**")
+        st.dataframe(low[["product_name", "net_sales", "units_sold"]].rename(
+            columns={"product_name": "Product", "net_sales": "Net sales", "units_sold": "Units sold"}),
+            hide_index=True, width="stretch",
+            column_config={"Net sales": st.column_config.NumberColumn(format="%.2f"),
+                           "Units sold": st.column_config.NumberColumn(format="%.0f")})
+    with c2:
+        st.markdown("**Most units returned**")
+        if ret.empty:
+            st.caption("No returned units in the selected data.")
+        else:
+            st.dataframe(ret[["product_name", "units_returned", "units_sold", "return_rate_pct"]].rename(
+                columns={"product_name": "Product", "units_returned": "Units returned",
+                         "units_sold": "Units sold", "return_rate_pct": "Returned (%)"}),
+                hide_index=True, width="stretch",
+                column_config={"Units returned": st.column_config.NumberColumn(format="%.0f"),
+                               "Units sold": st.column_config.NumberColumn(format="%.0f"),
+                               "Returned (%)": st.column_config.NumberColumn(format="%.1f")})
+    st.caption("These lists show which products are small or returned often. The file cannot show why.")
+
+# ---------- Weekly summary ----------
+section("Weekly business summary")
+summ = weekly_summary(k, pp, dy, changes["net_sales"], prev, money)
+render_summary(summ["rows"])
+st.markdown("**Copy-ready text** (use the copy icon, then paste into an email)")
+st.code(summ["text"], language=None, wrap_lines=True)
+
+# ---------- Data quality ----------
+section("Data quality")
+qo = quality_overview(quality, cleaned)
+render_kpis([
+    ("Rows received", f"{qo['received']:,}", "Rows in your uploaded file", ""),
+    ("Rows used for reporting", f"{qo['used']:,}", f"{len(view):,} match the current filters", ""),
+    ("Rows excluded", f"{qo['excluded']:,}", "Every one is listed with a reason", ""),
+    ("Data quality", qo["status"], f"{qo['usable_pct']:.1f}% of rows usable", qo["status_help"]),
+])
+st.markdown(qo["message"])
+st.caption(f"{qo['duplicates']:,} exact duplicate rows detected "
+           f"({'excluded' if exclude_dups else 'kept: switch on in the sidebar to exclude'}). "
+           f"{qo['flagged']:,} rows flagged for review but kept in the figures.")
+with st.expander("Why were rows set aside, and what was flagged?"):
+    st.dataframe(qo["reasons"], hide_index=True, width="stretch")
+    if len(cleaned.excluded_df):
+        st.markdown("**Excluded rows (first 200)**")
+        st.dataframe(export_columns(cleaned.excluded_df).head(200), hide_index=True, width="stretch")
+    st.caption("Your original upload is never changed. Excluded rows are kept and downloadable.")
+
+# ---------- Export ----------
+section("Export")
+source_label = ("Demo: real public dataset (UCI Online Retail II, 1-14 Feb 2010), not client data"
+                if source == "Demo data" else f"Uploaded file: {upload.name}")
+date_text = f"{picked[0]} to {picked[1]}" if picked else "all dates"
+country_text = ", ".join(chosen) if (ccol and chosen) else "all countries"
+filters_text = (f"Dates: {date_text}. Countries: {country_text}. "
+                f"Exact duplicates: {'excluded' if exclude_dups else 'kept'}.")
+sig = f"{source_label}|{filters_text}|{len(view)}|{k['gross_sales']}"
+st.caption("The Excel report follows your filters. Cleaned data and the audit log cover the whole upload.")
+if st.button("Prepare report files", type="primary"):
+    with st.spinner("Building files..."):
+        st.session_state["report_v2"] = {
+            "sig": sig,
+            "xlsx": build_excel(view, mapping, quality, cleaned, source_label=source_label, filters_text=filters_text),
+            "clean": csv_bytes(export_columns(cleaned.clean_df)),
+            "audit": csv_bytes(audit_log_df(quality, cleaned)),
+        }
+rep = st.session_state.get("report_v2")
+if rep and rep["sig"] == sig:
+    b1, b2, b3 = st.columns(3)
+    b1.download_button("Download Weekly Report (Excel)", rep["xlsx"], "weekly_sales_report.xlsx", type="primary",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    b2.download_button("Download Cleaned Data (CSV)", rep["clean"], "cleaned_data.csv", mime="text/csv")
+    b3.download_button("Download Audit Log (CSV)", rep["audit"], "audit_log.csv", mime="text/csv")
+elif rep:
+    st.info("Your filters or data changed since the files were prepared. Press the button again.")
+
+st.markdown("---")
+st.caption("More detail")
 # ---------- Tabs ----------
-tab_o, tab_p, tab_w, tab_q, tab_c, tab_d = st.tabs(
-    ["Overview", "Products & countries", "Week comparison", "Data quality", "Cleaning", "Download report"])
+tab_ctry, tab_w, tab_q, tab_c = st.tabs(
+    ["Countries", "Week comparison", "Data quality details", "Cleaning details"])
 
-with tab_o:
-    st.markdown("**What the data shows**")
-    lines = build_insights(k, top, ctry, week_comparison(wk), dy)
-    if lines:
-        for line in lines:
-            st.markdown(f"- {line}")
-    else:
-        st.info("Not enough sales data for observations.")
-    st.caption("Observations describe the numbers. They do not explain causes.")
-    if not wk.empty:
-        st.plotly_chart(weekly_chart(wk), width="stretch")
-        st.plotly_chart(daily_chart(dy), width="stretch")
-
-with tab_p:
-    if top.empty:
-        st.info("No product sales in the selected data.")
-    else:
-        st.plotly_chart(products_chart(top), width="stretch")
-        st.dataframe(top.round(2), hide_index=True, width="stretch")
-    if ctry is not None and not ctry.empty:
-        st.plotly_chart(countries_chart(ctry), width="stretch")
-    elif ctry is None:
+with tab_ctry:
+    if ctry is None:
         st.caption("No country column in this file.")
-
+    elif ctry.empty:
+        st.info("No country sales in the selected data.")
+    else:
+        st.plotly_chart(countries_chart(ctry), width="stretch")
+        st.dataframe(ctry.round(2), hide_index=True, width="stretch")
 with tab_w:
     options = list(wk["week_start"].iloc[1:])
     if not options:
@@ -254,38 +423,3 @@ with tab_c:
     if not cleaned.changes.empty:
         st.markdown("**Tidy-ups on kept rows**")
         st.dataframe(cleaned.changes, hide_index=True, width="stretch")
-
-with tab_d:
-    st.markdown("**Download the report**")
-    source_label = ("Demo: real public dataset (UCI Online Retail II, 1-14 Feb 2010), not client data"
-                    if source == "Demo data" else f"Uploaded file: {upload.name}")
-    date_text = (f"{picked[0]} to {picked[1]}"
-                 if (not dates.empty and isinstance(picked, tuple) and len(picked) == 2) else "all dates")
-    country_text = ", ".join(chosen) if (ccol and chosen) else "all countries"
-    filters_text = (f"Dates: {date_text}. Countries: {country_text}. "
-                    f"Exact duplicates: {'excluded' if exclude_dups else 'kept'}.")
-    sig = f"{source_label}|{filters_text}|{len(view)}|{k['gross_sales']}"
-
-    st.caption("The Excel report and the weekly and product files follow your filters. "
-               "The cleaned-data and excluded-rows CSVs cover the whole cleaned upload.")
-    if st.button("Prepare report files"):
-        with st.spinner("Building files..."):
-            st.session_state["report"] = {
-                "sig": sig,
-                "xlsx": build_excel(view, mapping, quality, cleaned, source_label=source_label,
-                                    filters_text=filters_text),
-                "clean": csv_bytes(export_columns(cleaned.clean_df)),
-                "excluded": csv_bytes(export_columns(cleaned.excluded_df)),
-                "weekly": csv_bytes(wk),
-                "products": csv_bytes(top),
-            }
-    rep = st.session_state.get("report")
-    if rep and rep["sig"] == sig:
-        st.download_button("Excel report (.xlsx)", rep["xlsx"], "weekly_sales_report.xlsx",
-                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        st.download_button("Cleaned data (.csv)", rep["clean"], "cleaned_data.csv", mime="text/csv")
-        st.download_button("Excluded rows (.csv)", rep["excluded"], "excluded_rows.csv", mime="text/csv")
-        st.download_button("Weekly table (.csv)", rep["weekly"], "weekly_sales.csv", mime="text/csv")
-        st.download_button("Top products (.csv)", rep["products"], "top_products.csv", mime="text/csv")
-    elif rep:
-        st.info("The data or filters changed since the files were prepared. Press the button again.")

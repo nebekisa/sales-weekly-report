@@ -75,3 +75,9 @@ None yet.
 
 ## Redesign Phase B
 - src/ui.py (CSS + escaped HTML builders), app.py header, status strip, 4 executive KPI cards (Net sales headline). Tabs unchanged. No currency symbol. Next: Phase C (previous-period comparison, single trend chart, product table with share, insights, currency label in Advanced options).
+
+## Redesign Phase C verified (user-reported, no numbers sent)
+
+## Redesign Phase D status
+- insights: weekly_summary, quality_overview, strongest_day. report: audit_log_df. ui: summary card. app.py: summary card with copy text, data quality section with exclusion reasons, export bar (Excel, cleaned CSV, audit CSV), clearer empty/error states. Download tab removed. SESSION_HANDOVER.md refreshed.
+- Pending: duplicate checkbox into Advanced options (Phase 7).
