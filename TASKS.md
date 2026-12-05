@@ -1,40 +1,16 @@
-﻿# TASKS
+# TASKS (updated 2026-12-04)
 
 ## Completed
-- Phase 0: venv, folders, requirements.txt, git init, first commit
+- Phases 0-4: setup, rules, ingest, quality, cleaning, KPIs. 44 tests (user-pasted output).
+- Phase 5 dashboard, Phase 6 Excel/CSV report, redesign B/C/D: implemented and committed. User-reported working, no numbers sent. There is no separate Phase C commit in git log.
+- Phase 7 (partial): uploaded columns that clash with analysis column names are kept and renamed "<name> (uploaded)". src/ingest.py + tests/test_collision.py. 83 tests pass.
+- app.py: duplicate checkbox moved into "Advanced cleaning options" (default OFF, commit bfa64ae). Week comparison table shows orders/units with 0 decimals. *.bak ignored.
 
-## Current
-- Phase 0: project setup and architecture
+## Current: Phase E verification (OPEN)
+Browser checks not yet reported: demo numbers (net 204,684.17, orders 564); duplicate box unticked and effect; data quality counts vs cleaning tab; Excel 11 sheets + 3 downloads; bad uploads (.txt renamed, empty CSV); date filter warnings; collision_test.csv in Columns recognised and Excel Cleaned data; new expander and table decimals.
 
 ## Pending
-- Phase 1: schema, sample dataset, analytical rules
-- Phase 2: ingestion + data-quality checks
-- Phase 3: cleaning + before/after report
-- Phase 4: KPIs
-- Phase 5: Streamlit dashboard
-- Phase 6: Excel/CSV report export
-- Phase 7: testing and performance
-- Phase 8: GitHub docs + portfolio text
-- Phase 9: final client-style review
-
-## Phase 1 complete
-- Rules locked in docs/ANALYTICAL_RULES.md, demo slice created (13,842 rows, 1-14 Feb 2010).
-- C3 stock code left unclassified on purpose (Price 0 -> needs review).
-
-## Phase 2 complete (pending verification of needs_review rows)
-- Ingestion, column detection, row classification, quality findings, 21 tests.
-
-## Phase 3 complete (pending your test results)
-- Cleaning, audit log, before/after, 10 new tests.
-
-## Phase 3 verified
-- 32 tests pass; demo run matches predictions (duplicates 180 rows / 876.47 gross impact, 11,009 customer-ID tidy-ups).
-
-## Phase 4 verified
-- 44 tests pass; demo KPIs reconcile with weekly totals and cleaning cross-check.
-
-## Phase 5 complete
-- Charts, week comparison, insights, formatted tables.
-
-## Phase 6 current
-- Excel/CSV report (pending your test results).
+- Phase 7: product names may reach st.markdown unescaped ($...$ LaTeX, [text](url) links): suspected, unconfirmed, needs insights.py/ui.py. Performance (upload cap is 50 MB; st.cache_data hashes the whole DataFrame on each rerun). Ingest edge cases (delimiter sniff uses first 5,000 chars; short alias list). Confirm rows_in_range includes the whole end day. Category filter untested. test_ui.py is thin.
+- Phase F: critical UX review as an Upwork client; rank top 5 improvements.
+- Phase 8: README, screenshots, architecture, limitations. Confirm UCI currency and license (CC BY 4.0?) on the UCI page first.
+- Phase 9: final commercial review.
