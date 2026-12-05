@@ -64,10 +64,11 @@ with st.sidebar:
         upload = st.file_uploader("CSV or Excel (.xlsx)", type=["csv", "xlsx"])
         st.caption("Needs columns for invoice/order, product code, quantity, date and price.")
     st.header("2. Cleaning")
-    exclude_dups = st.checkbox(
-        "Exclude exact duplicate rows", value=False,
-        help="Off by default: repeated rows can be genuine. Turn on to see the effect.",
-    )
+    with st.expander("Advanced cleaning options"):
+        exclude_dups = st.checkbox(
+            "Exclude exact duplicate rows", value=False,
+            help="Off by default: repeated rows can be genuine. Turn on to see the effect.",
+        )
 
 # ---------- Load ----------
 try:
@@ -321,7 +322,7 @@ render_kpis([
 ])
 st.markdown(qo["message"])
 st.caption(f"{qo['duplicates']:,} exact duplicate rows detected "
-           f"({'excluded' if exclude_dups else 'kept: switch on in the sidebar to exclude'}). "
+           f"({'excluded' if exclude_dups else 'kept: switch on under Advanced cleaning options in the sidebar to exclude'}). "
            f"{qo['flagged']:,} rows flagged for review but kept in the figures.")
 with st.expander("Why were rows set aside, and what was flagged?"):
     st.dataframe(qo["reasons"], hide_index=True, width="stretch")
@@ -395,9 +396,9 @@ with tab_w:
             col.metric(names[key], fmt(r["current"], dec), delta)
         show = pd.DataFrame({
             "Metric": [names[m] for m in t.index],
-            f"Week of {comp['previous_week']:%d %b}": [fmt(v) for v in t["previous"]],
-            f"Week of {comp['current_week']:%d %b}": [fmt(v) for v in t["current"]],
-            "Change": [fmt(v) for v in t["change"]],
+            f"Week of {comp['previous_week']:%d %b}": [fmt(v, 0 if m in ("orders", "units_sold") else 2) for m, v in zip(t.index, t["previous"])],
+            f"Week of {comp['current_week']:%d %b}": [fmt(v, 0 if m in ("orders", "units_sold") else 2) for m, v in zip(t.index, t["current"])],
+            "Change": [fmt(v, 0 if m in ("orders", "units_sold") else 2) for m, v in zip(t.index, t["change"])],
             "% change": ["n/a" if pd.isna(v) else f"{v:+.1f}%" for v in t["pct_change"]],
         })
         st.dataframe(show, hide_index=True, width="stretch")
@@ -415,7 +416,7 @@ with tab_c:
     st.write(f"Rows before: **{s['rows_before']:,}**, kept: **{s['rows_kept']:,}**, excluded: **{s['rows_excluded']:,}**")
     di = s["duplicate_impact"]
     st.write(f"Exact duplicates: **{di['rows']:,}** rows, worth **{fmt(di['gross_sales_impact'])}** of gross sales. "
-             f"{'Excluded.' if s['duplicates_excluded'] else 'Kept (switch on in the sidebar to exclude).'}")
+             f"{'Excluded.' if s['duplicates_excluded'] else 'Kept (switch on under Advanced cleaning options in the sidebar to exclude).'}")
     st.markdown("**Before and after**")
     st.dataframe(fmt_before_after(cleaned.before_after), width="stretch")
     st.markdown("**Exclusion rules**")
