@@ -137,7 +137,9 @@ with st.sidebar:
             period_start, period_end = pd.Timestamp(lo), pd.Timestamp(hi)
             picked = (lo, hi)
             st.warning("Pick an end date to apply the date filter. Showing all dates for now.")
-        mode = st.radio("Reporting period", ["Selected date range", "Latest full week"],
+        lfw = latest_full_week(lo, hi)
+        weekly_default = int(lfw is not None and lfw[0] - pd.Timedelta(days=7) >= pd.Timestamp(lo))
+        mode = st.radio("Reporting period", ["Selected date range", "Latest full week"], index=weekly_default,
                         help="'Latest full week' shows the last complete Monday-Sunday week inside the "
                              "selected dates and compares it with the week before.")
         if mode == "Latest full week":
@@ -154,7 +156,7 @@ with st.sidebar:
         if chosen:
             base = base[base[ccol].astype(str).isin(chosen)]
     with st.expander("Display options"):
-        currency = st.text_input("Currency label (optional)", placeholder="e.g. GBP or £",
+        currency = st.text_input("Currency label (optional)", value="£" if source == "Demo data" else "", placeholder="e.g. GBP or £",
                                  help="Shown on the money cards only. Leave blank if unknown.")
         detail = st.selectbox("Chart detail", ["Auto", "Daily", "Weekly", "Monthly"])
 
@@ -218,7 +220,7 @@ if prev:
 else:
     st.caption("No comparison shown: the data has no equally long period just before the selected dates. "
                "Try 'Latest full week' in the sidebar.")
-st.caption(("Money values are labelled " + md_escape(cur) + ". ") if cur else
+st.caption(("Money values are labelled " + md_escape(cur) + (" (sterling, as stated in the dataset documentation). " if source == "Demo data" and cur == "£" else ". ")) if cur else
            "No currency symbol: the file does not state its currency (set a label under Display options). ")
 st.caption("Shipping, fees and manual entries are not included in sales.")
 
@@ -382,7 +384,7 @@ with tab_ctry:
 with tab_w:
     options = list(wk["week_start"].iloc[1:])
     if not options:
-        st.info("Week comparison needs at least two weeks of data in the selected range.")
+        st.info("Week comparison needs at least two weeks of data in the selected range. Choose 'Selected date range' under Reporting period in the sidebar to compare weeks.")
     else:
         pick = st.selectbox("Week to compare with the week before it", options, index=len(options) - 1,
                             format_func=lambda x: f"Week of {x:%d %b %Y} (Mon-Sun)")
