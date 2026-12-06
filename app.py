@@ -153,7 +153,7 @@ with st.sidebar:
         chosen = st.multiselect("Country", available, placeholder="All countries")
         if chosen:
             base = base[base[ccol].astype(str).isin(chosen)]
-    with st.expander("Advanced options"):
+    with st.expander("Display options"):
         currency = st.text_input("Currency label (optional)", placeholder="e.g. GBP or £",
                                  help="Shown on the money cards only. Leave blank if unknown.")
         detail = st.selectbox("Chart detail", ["Auto", "Daily", "Weekly", "Monthly"])
@@ -201,7 +201,7 @@ for label, key, value, sub, tip, dec in [
     ("Average order value", "avg_order_value", money(k["avg_order_value"]), "Gross sales per order",
      "Gross sales divided by orders", 2),
 ]:
-    dtxt, tone = delta_text(changes[key], dec)
+    dtxt, tone = delta_text(changes[key], dec) if changes[key] else ("", "")
     cards.append((label, value, sub, tip, dtxt, tone))
 render_kpis(cards)
 
@@ -219,7 +219,7 @@ else:
     st.caption("No comparison shown: the data has no equally long period just before the selected dates. "
                "Try 'Latest full week' in the sidebar.")
 st.caption(("Money values are labelled " + md_escape(cur) + ". ") if cur else
-           "No currency symbol: the file does not state its currency (set a label under Advanced options). ")
+           "No currency symbol: the file does not state its currency (set a label under Display options). ")
 st.caption("Shipping, fees and manual entries are not included in sales.")
 
 # ---------- Metric tables (filters apply) ----------
@@ -253,6 +253,12 @@ if trend_df.empty:
     st.info("No dated sales to chart in the selected data.")
 else:
     st.plotly_chart(trend_chart(trend_df, xcol, metric_col, metric_label, gran), width="stretch")
+    if gran == "Daily":
+        zero_days = trend_df.loc[trend_df["gross_sales"] == 0, "date"]
+        if len(zero_days):
+            listed = ", ".join(f"{d:%a %d %b}" for d in zero_days.head(6))
+            more = " and other days" if len(zero_days) > 6 else ""
+            st.caption(f"No sales were recorded on {listed}{more}; the line shows these days as zero.")
     if gran == "Weekly" and not wk["complete_week"].all():
         st.caption("Some weeks are not fully covered by the data or the date filter, so their totals look lower.")
 
@@ -282,7 +288,7 @@ else:
     st.caption("Share = a product's net sales divided by net sales of all products in the selected data.")
 
     low, ret = lowest_sellers(pp), most_returned(pp)
-    c1, c2 = st.columns(2)
+    c1 = c2 = st.container()
     with c1:
         st.markdown("**Lowest net sales among products that sold**")
         st.dataframe(low[["product_name", "net_sales", "units_sold"]].rename(
@@ -302,7 +308,7 @@ else:
                 column_config={"Units returned": st.column_config.NumberColumn(format="%.0f"),
                                "Units sold": st.column_config.NumberColumn(format="%.0f"),
                                "Returned (%)": st.column_config.NumberColumn(format="%.1f")})
-    st.caption("These lists show which products are small or returned often. The file cannot show why.")
+    st.caption("These lists show which products are small or returned often. The file cannot show why. Negative net sales mean refunds in this period were larger than sales in it (the original sale may fall outside the selected dates).")
 
 # ---------- Weekly summary ----------
 section("Weekly business summary")

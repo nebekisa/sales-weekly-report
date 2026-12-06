@@ -7,7 +7,7 @@ import re
 import streamlit as st
 
 CSS = """<style>
-.block-container{padding-top:2rem;max-width:1200px}
+.block-container{padding-top:4.5rem;max-width:1200px}
 .sw-title{font-size:2rem;font-weight:700;color:#1F4E79;letter-spacing:-0.02em;line-height:1.1}
 .sw-sub{color:#5F6B7A;font-size:1.02rem;margin:.25rem 0 1.1rem}
 .sw-strip{display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;padding:.8rem 1rem;background:#F6F8FA;
