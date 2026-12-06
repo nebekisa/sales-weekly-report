@@ -406,23 +406,3 @@ def audit_log_df(quality, cleaned) -> pd.DataFrame:
     for f in quality.findings:
         rows.append(("Data quality finding", f.check, int(f.count), f"[{f.severity}] {f.message}"))
     return pd.DataFrame(rows, columns=["section", "item", "rows", "detail"])
-
-def audit_log_df(quality, cleaned) -> pd.DataFrame:
-    """One table with everything the cleaning step did and found. For the Audit Log download."""
-    s, di = cleaned.summary, cleaned.summary["duplicate_impact"]
-    rows = [
-        ("Summary", "Rows received", s["rows_before"], ""),
-        ("Summary", "Rows used for reporting", s["rows_kept"], ""),
-        ("Summary", "Rows excluded", s["rows_excluded"], ""),
-        ("Duplicate impact", "Exact duplicate rows detected", di["rows"],
-         f"Gross sales effect {di['gross_sales_impact']:,.2f}. "
-         + ("Excluded." if s["duplicates_excluded"] else "Kept (not excluded).")),
-    ]
-    for _, a in cleaned.audit.iterrows():
-        rows.append(("Exclusion rule", a["reason"], int(a["rows"]),
-                     f"{a['rule']} Applied: {bool(a['applied'])}. Gross sales impact {a['gross_sales_impact']:,.2f}."))
-    for _, c in cleaned.changes.iterrows():
-        rows.append(("Tidy-up on kept rows", c["change"], int(c["rows"]), c["note"]))
-    for f in quality.findings:
-        rows.append(("Data quality finding", f.check, int(f.count), f"[{f.severity}] {f.message}"))
-    return pd.DataFrame(rows, columns=["section", "item", "rows", "detail"])

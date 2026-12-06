@@ -159,7 +159,7 @@ def _delta(cur, prev):
     if pd.isna(cur) or pd.isna(prev):
         return None, None
     change = float(cur) - float(prev)
-    pct = change / float(prev) * 100 if float(prev) != 0 else None
+    pct = change / float(prev) * 100 if float(prev) > 0 else None
     return _r2(change), None if pct is None else round(pct, 1)
 
 

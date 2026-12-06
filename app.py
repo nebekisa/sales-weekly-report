@@ -12,7 +12,7 @@ from src.metrics import (auto_granularity, by_country, daily, kpi_changes, kpis,
                          top_products, week_comparison, weekly)
 from src.quality import analyze
 from src.report import audit_log_df, build_excel, csv_bytes, export_columns
-from src.ui import delta_text, header, inject_css, render_kpis, render_status, render_summary, section
+from src.ui import delta_text, header, inject_css, md_escape, render_kpis, render_status, render_summary, section
 
 st.set_page_config(page_title="Weekly Sales Report", page_icon="📊", layout="wide")
 
@@ -81,11 +81,11 @@ try:
     else:
         df, notes = load_upload(upload.getvalue(), upload.name)
 except IngestError as e:
-    st.error(f"{e} Please check the file and upload it again.")
+    st.error(f"{md_escape(e)} Please check the file and upload it again.")
     st.stop()
 
 for n in notes:
-    st.caption(n)
+    st.caption(md_escape(n))
 
 # ---------- Column confirmation ----------
 det = detect_columns(df)
@@ -218,7 +218,7 @@ if prev:
 else:
     st.caption("No comparison shown: the data has no equally long period just before the selected dates. "
                "Try 'Latest full week' in the sidebar.")
-st.caption(("Money values are labelled " + cur + ". ") if cur else
+st.caption(("Money values are labelled " + md_escape(cur) + ". ") if cur else
            "No currency symbol: the file does not state its currency (set a label under Advanced options). ")
 st.caption("Shipping, fees and manual entries are not included in sales.")
 
@@ -244,7 +244,7 @@ sentence = comparison_sentence(changes["net_sales"], prev)
 if sentence:
     lines = [sentence] + lines
 for line in lines[:6]:
-    st.markdown(f"- {line}")
+    st.markdown(f"- {md_escape(line)}")
 st.caption("Observations describe the numbers. They do not explain causes.")
 
 metric_label = st.radio("Show", ["Net sales", "Orders", "Units sold"], horizontal=True, key="trend_metric")
@@ -402,7 +402,7 @@ with tab_w:
             "% change": ["n/a" if pd.isna(v) else f"{v:+.1f}%" for v in t["pct_change"]],
         })
         st.dataframe(show, hide_index=True, width="stretch")
-        st.caption("% change is n/a when the earlier week was zero.")
+        st.caption("% change is n/a when the earlier week was zero or negative.")
 
 with tab_q:
     if quality.findings:

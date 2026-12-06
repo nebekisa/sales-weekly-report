@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import re
 
 import streamlit as st
 
@@ -22,7 +23,6 @@ box-shadow:0 1px 3px rgba(16,24,40,.06)}
 .sw-up{color:#2E7D32}.sw-down{color:#C62828}.sw-flat{color:#5F6B7A}
 .sw-subline{font-size:.82rem;color:#5F6B7A}
 .sw-section{font-size:1.2rem;font-weight:700;color:#1B2733;margin:1.6rem 0 .4rem}
-.sw-summary{max-width:640px}.sw-sum-row{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-bottom:1px solid #EEF1F4;font-size:.92rem;color:#5F6B7A}.sw-sum-row b{color:#1B2733;text-align:right}
 .sw-summary{max-width:640px}.sw-sum-row{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;border-bottom:1px solid #EEF1F4;font-size:.92rem;color:#5F6B7A}.sw-sum-row b{color:#1B2733;text-align:right}
 </style>"""
 
@@ -89,11 +89,7 @@ def summary_card_html(rows: list[tuple[str, str]]) -> str:
 def render_summary(rows) -> None:
     st.markdown(summary_card_html(rows), unsafe_allow_html=True)
 
-def summary_card_html(rows: list[tuple[str, str]]) -> str:
-    e = html.escape
-    body = "".join(f'<div class="sw-sum-row"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in rows)
-    return f'<div class="sw-card sw-summary"><div class="sw-label">WEEKLY SALES SUMMARY</div>{body}</div>'
 
-
-def render_summary(rows) -> None:
-    st.markdown(summary_card_html(rows), unsafe_allow_html=True)
+def md_escape(text: object) -> str:
+    """Escape Markdown and LaTeX characters so text from the user's file is shown literally."""
+    return re.sub(r"([\\`*_\[\]<>$~|])", r"\\\1", str(text))
